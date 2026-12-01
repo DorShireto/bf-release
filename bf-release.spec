@@ -30,6 +30,16 @@ BlueField release files and post-installation configuration
 %{!?NETWORKING_TIMEOUT: %global NETWORKING_TIMEOUT 30}
 %endif
 
+# Network interface configuration format written in %%post:
+# NetworkManager keyfiles on Alinux and on RHEL 10 and later (NetworkManager
+# there has no ifcfg-rh plugin and ignores /etc/sysconfig/network-scripts),
+# ifcfg files otherwise.
+%if 0%{?alinux} || 0%{?rhel} >= 10
+%global bf_nm_keyfile 1
+%else
+%global bf_nm_keyfile 0
+%endif
+
 %define __python %{__python3}
 
 # The build container's /etc/mlnx-release carries the BFB OS label, e.g.
@@ -216,7 +226,7 @@ if [ ! -f /lib/udev/rules.d/91-tmfifo_net.rules ]; then
     install -m 0644 /usr/share/%{name}/91-tmfifo_net.rules /lib/udev/rules.d/
 fi
 
-%if 0%{?alinux}
+%if %{bf_nm_keyfile}
 NM_CONN_DIR=/etc/NetworkManager/system-connections
 
 # BlueField-1/2/3: tmfifo_net0
@@ -323,6 +333,7 @@ elif (lspci -nD 2> /dev/null | grep -q 15b3:); then
     /bin/rm -f ${NM_CONN_DIR}/tmfifo_net0-static.nmconnection
 fi
 
+%if 0%{?alinux}
 # Disable cloud-init network configuration to prevent it from
 # overwriting NetworkManager connection files on every boot.
 mkdir -p /etc/cloud/cloud.cfg.d
@@ -330,6 +341,7 @@ cat > /etc/cloud/cloud.cfg.d/99-bf-network.cfg << EOF
 network:
   config: disabled
 EOF
+%endif
 
 %else
 
@@ -550,6 +562,8 @@ if [ -e /etc/os-release ]; then
     if [ "${VARIANT_ID}" = "coreos" ]; then
         /bin/rm -f /etc/sysconfig/network-scripts/ifcfg-tmfifo_net0 \
               /etc/sysconfig/network-scripts/ifcfg-oob_net0 \
+              /etc/NetworkManager/system-connections/tmfifo_net0-static.nmconnection \
+              /etc/NetworkManager/system-connections/oob_net0-dhcp.nmconnection \
               /etc/NetworkManager/conf.d/40-mlnx.conf \
               /etc/NetworkManager/conf.d/45-mlnx-dns.conf \
               /etc/containerd/config-mlnx.toml \
@@ -595,7 +609,7 @@ fi
 # but were shipped in %%files by older bf-release versions. Marking them
 # %%ghost prevents RPM from deleting them during upgrade cleanup.
 %ghost /lib/udev/rules.d/91-tmfifo_net.rules
-%if 0%{?alinux}
+%if %{bf_nm_keyfile}
 %ghost /etc/NetworkManager/system-connections/tmfifo_net0-static.nmconnection
 %ghost /etc/NetworkManager/system-connections/oob_net0-dhcp.nmconnection
 %ghost /etc/NetworkManager/system-connections/nodnic0-static.nmconnection
